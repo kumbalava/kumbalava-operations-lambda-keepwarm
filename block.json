@@ -1,0 +1,58 @@
+{
+  "block_id": "operations-lambda-keepwarm",
+  "name": "Lambda keep-warm",
+  "version": "1.0.0",
+  "category": "operations",
+  "description": "A scheduled warmer that finds Lambda functions by tags and invokes them so they stay warm, cheaply.",
+  "author": "TealsLabs",
+  "license": "proprietary",
+  "dependencies": [],
+  "required_properties": [
+    {
+      "name": "stack_name_prefix",
+      "type": "string",
+      "description": "Prefix for CloudFormation stack names"
+    },
+    {
+      "name": "tag_filters",
+      "type": "array",
+      "description": "List of tag key/value objects. Each object is AND; list entries are OR. Example: [{\"KeepWarm\": \"true\", \"Environment\": \"dev\"}]"
+    }
+  ],
+  "optional_properties": [
+    {
+      "name": "schedule_rate_minutes",
+      "type": "integer",
+      "default": 5,
+      "description": "EventBridge rate interval in minutes (minimum 1). Default 5 keeps on-demand containers warm at low cost."
+    },
+    {
+      "name": "ssm_parameter_name",
+      "type": "string",
+      "description": "SSM parameter path for tag_filters JSON. Default: /pipeline/{build_env}/lambda-keep-warm/tag-filters"
+    },
+    {
+      "name": "enabled",
+      "type": "boolean",
+      "default": true,
+      "description": "Whether the EventBridge schedule rule is ENABLED"
+    }
+  ],
+  "actions": [
+    "create",
+    "update",
+    "delete"
+  ],
+  "execution": {
+    "type": "python_controller",
+    "controller_class": "LambdaKeepWarmBlockController",
+    "controller_path": "controller.py"
+  },
+  "tags": [
+    "operations",
+    "lambda",
+    "keep-warm",
+    "eventbridge",
+    "ssm"
+  ]
+}

@@ -1,0 +1,131 @@
+AWSTemplateFormatVersion: 2010-09-09
+Description: >
+  Scheduled Lambda that async-invokes functions matching tag combinations
+  published to SSM (lambda-keep-warm Nexus block).
+
+Parameters:
+  BuildEnv:
+    Type: String
+    Description: Build environment name (tagging)
+    Default: dev
+
+  TagFiltersJson:
+    Type: String
+    Description: JSON array of tag filter objects written to SSM and used by the warmer
+
+  ScheduleExpression:
+    Type: String
+    Description: EventBridge ScheduleExpression (e.g. rate(5 minutes))
+    Default: rate(5 minutes)
+
+  SsmParameterName:
+    Type: String
+    Description: SSM parameter name for tag filter JSON
+
+  RuleState:
+    Type: String
+    Description: EventBridge rule state
+    AllowedValues:
+      - ENABLED
+      - DISABLED
+    Default: ENABLED
+
+Resources:
+  TagFiltersParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Ref SsmParameterName
+      Type: String
+      Value: !Ref TagFiltersJson
+      Description: !Sub Lambda keep-warm tag filter combinations (${BuildEnv})
+      Tags:
+        ManagedBy: TealsNexus
+        Environment: !Ref BuildEnv
+        Block: lambda-keep-warm
+
+  KeepWarmLambdaRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: 2012-10-17
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: KeepWarmInvokeAndDiscover
+          PolicyDocument:
+            Version: 2012-10-17
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ssm:GetParameter
+                Resource: !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmParameterName}
+              - Effect: Allow
+                Action:
+                  - tag:GetResources
+                Resource: "*"
+              - Effect: Allow
+                Action:
+                  - lambda:InvokeFunction
+                Resource: !Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:*
+
+  KeepWarmFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Description: Async-invokes Lambdas matching keep-warm tag filters from SSM
+      Runtime: python3.12
+      Handler: index.lambda_handler
+      Role: !GetAtt KeepWarmLambdaRole.Arn
+      Timeout: 60
+      MemorySize: 128
+      Environment:
+        Variables:
+          SSM_PARAMETER_NAME: !Ref SsmParameterName
+          KEEP_WARM_PAYLOAD: '{"source":"lambda-keep-warm"}'
+      Tags:
+        - Key: Environment
+          Value: !Ref BuildEnv
+        - Key: KeepWarm
+          Value: "false"
+        - Key: ManagedBy
+          Value: TealsNexus
+        - Key: Block
+          Value: lambda-keep-warm
+      Code:
+        ZipFile: |
+{{WARMER_CODE}}
+
+  KeepWarmScheduleRule:
+    Type: AWS::Events::Rule
+    Properties:
+      Description: !Sub Periodically invoke keep-warm Lambda (${BuildEnv})
+      State: !Ref RuleState
+      ScheduleExpression: !Ref ScheduleExpression
+      Targets:
+        - Arn: !GetAtt KeepWarmFunction.Arn
+          Id: KeepWarmLambdaTarget
+
+  KeepWarmInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref KeepWarmFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt KeepWarmScheduleRule.Arn
+
+Outputs:
+  KeepWarmFunctionArn:
+    Description: ARN of the keep-warm Lambda
+    Value: !GetAtt KeepWarmFunction.Arn
+
+  KeepWarmScheduleRuleArn:
+    Description: ARN of the EventBridge schedule rule
+    Value: !GetAtt KeepWarmScheduleRule.Arn
+
+  TagFiltersSsmParameterName:
+    Description: SSM parameter holding tag filter combinations
+    Value: !Ref SsmParameterName

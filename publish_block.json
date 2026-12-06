@@ -1,0 +1,24 @@
+{
+  "schema": "kumbalava.publish/1",
+  "block_id": "operations-lambda-keepwarm",
+  "repository": {
+    "visibility": "public"
+  },
+  "listing": {
+    "name": "Lambda keep-warm",
+    "summary": "A scheduled warmer that finds Lambda functions by tags and invokes them so they stay warm, cheaply.",
+    "category": "operations",
+    "sub_type": "lambda",
+    "tags": [
+      "lambda",
+      "operations",
+      "latency"
+    ],
+    "support": {
+      "email": "support@teals.club"
+    }
+  },
+  "pricing": {
+    "model": "free"
+  }
+}
